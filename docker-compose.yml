@@ -1,0 +1,16 @@
+version: '3.8'
+
+services:
+  fastapi:
+    build: .
+    ports:
+      - "8002:8002"
+    environment:
+      - SNOWFLAKE_ACCOUNT=pwbuivi-sj09851
+      - SNOWFLAKE_USER=Vvm
+      - SNOWFLAKE_PASSWORD=***REMOVED***$$
+      - SNOWFLAKE_WAREHOUSE=COMPUTE_WH
+      - SNOWFLAKE_DATABASE=AGENTOPS_DB
+    volumes:
+      - .:/app
+    command: python api/main.py
