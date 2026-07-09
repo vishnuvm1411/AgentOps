@@ -1,0 +1,13 @@
+agentops_dbt:
+  outputs:
+    dev:
+      account: pwbuivi-sj09851
+      database: AGENTOPS_DB
+      password: ' ***REMOVED***$$ ***REMOVED***$$'
+      role: '1'
+      schema: ANALYTICS
+      threads: 4
+      type: snowflake
+      user: Vvm
+      warehouse: '1'
+  target: dev

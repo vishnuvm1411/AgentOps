@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: raw
+    database: AGENTOPS_DB
+    schema: RAW
+    tables:
+      - name: users
+      - name: ai_agents
+      - name: prompts
+      - name: responses
