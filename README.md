@@ -11,247 +11,172 @@
 
 ## Overview
 
-**AgentOps** is a production-grade data engineering platform that monitors, analyzes, and optimizes enterprise AI agents through scalable ETL pipelines, distributed data processing, and real-time analytics APIs.
+**AgentOps** is a data engineering platform that monitors, analyzes, and optimizes enterprise AI agent usage through an automated ETL pipeline, dimensional data modeling, and a real-time analytics API and dashboard.
 
-This project demonstrates a complete modern data stack solution for a real-world problem: **observing and optimizing AI agent operations at scale**.
+This project demonstrates a complete modern data stack for a real-world problem: **observing and optimizing AI agent operations at scale**.
 
-## 🎯 Business Problem
+## Business Problem
 
-Companies run hundreds of AI agents daily across different departments (customer support, code generation, HR assistance, etc.). Leadership needs answers to critical questions:
+Companies running multiple AI agents across departments (customer support, code generation, HR assistance, etc.) need visibility into:
 - Which AI models cost the most?
-- Which prompts fail frequently?
-- Which department uses AI the most?
-- What's the total AI spending?
-- Which agents have reliability issues?
+- Which agents or prompts fail most often?
+- Which department uses AI the most, and at what cost?
+- What's the overall latency and reliability of the system?
 
-**AgentOps solves this** by providing real-time visibility into AI operations through an integrated analytics platform.
+**AgentOps solves this** by turning raw AI usage logs into governed analytics tables, exposed through a REST API and an interactive dashboard.
 
-## 🏗️ Architecture
+## Architecture
+
+```
 ┌─────────────────────────────────────────────────────────────┐
-
-│                  DATA SOURCES                               │
-
-│    100,000 Synthetic AI Agent Interactions                 │
-
-└──────────────────────┬──────────────────────────────────────┘
-
-↓
-
+│                  DATA SOURCE                                 │
+│    100,000 Synthetic AI Agent Interactions (Prompts/Responses)│
+│    500 Users · 10 AI Agents                                  │
+└──────────────────────┬────────────────────────────────────────┘
+                       ↓
 ┌─────────────────────────────────────────────────────────────┐
-
-│        DATA GENERATION LAYER (Python + Faker)              │
-
-│  • Generate realistic user, agent, prompt, response data   │
-
-│  • Output: 4 CSV files (users, agents, prompts, responses) │
-
-└──────────────────────┬──────────────────────────────────────┘
-
-↓
-
+│        DATA GENERATION LAYER (Python + Faker)                │
+│  • Generates users, agents, prompts, and responses           │
+│  • Output: 4 CSV files                                        │
+└──────────────────────┬────────────────────────────────────────┘
+                       ↓
 ┌─────────────────────────────────────────────────────────────┐
-
-│           AWS S3 DATA LAKE (Cloud Storage)                 │
-
-│  • Raw folder: Original CSV files (100K rows)              │
-
-│  • Processed folder: Cleaned data (500 validated rows)     │
-
-└──────────────────────┬──────────────────────────────────────┘
-
-↓
-
+│           AWS S3 DATA LAKE (Cloud Storage)                    │
+│  • raw/       → original CSVs (100K prompts & responses)     │
+│  • processed/ → validated CSVs after cleaning                │
+└──────────────────────┬────────────────────────────────────────┘
+                       ↓
 ┌─────────────────────────────────────────────────────────────┐
-
-│      DATA QUALITY LAYER (Pandas + Python)                  │
-
-│  • Deduplication (remove ~5% duplicates)                   │
-
-│  • Null handling (remove invalid records)                  │
-
-│  • Type validation (ensure correct data types)             │
-
-│  • Orphan detection (find broken relationships)            │
-
-└──────────────────────┬──────────────────────────────────────┘
-
-↓
-
+│      DATA QUALITY LAYER (Pandas)                              │
+│  • Drop duplicate primary keys                                │
+│  • Drop rows with nulls in critical fields                    │
+│  • Enforce referential integrity (orphan removal)             │
+│  • Validate numeric fields (latency, tokens, cost)            │
+└──────────────────────┬────────────────────────────────────────┘
+                       ↓
 ┌─────────────────────────────────────────────────────────────┐
-
-│    SNOWFLAKE DATA WAREHOUSE (Cloud Analytics)              │
-
-│  Bronze Layer (RAW):                                        │
-
-│  • users, ai_agents, prompts, responses tables             │
-
-└──────────────────────┬──────────────────────────────────────┘
-
-↓
-
+│    SNOWFLAKE DATA WAREHOUSE — Bronze Layer (RAW schema)       │
+│  • users, ai_agents, prompts, responses                       │
+│  • Bulk-loaded via write_pandas (staged COPY, not row inserts)│
+└──────────────────────┬────────────────────────────────────────┘
+                       ↓
 ┌─────────────────────────────────────────────────────────────┐
-
-│      TRANSFORMATION LAYER (dbt + SQL)                      │
-
-│  Silver Layer - Staging Views (4):                          │
-
-│  • stg_users, stg_agents, stg_prompts, stg_responses       │
-
-│                                                              │
-
-│  Gold Layer - Analytics Tables (4):                         │
-
-│  • dim_users, dim_agents (dimension tables)                │
-
-│  • fact_requests, fact_cost (fact tables)                  │
-
-└──────────────────────┬──────────────────────────────────────┘
-
-↓
-
+│      dbt TRANSFORMATION LAYER — Silver + Gold (ANALYTICS)     │
+│  Silver — Staging Views (4):                                  │
+│  • stg_users, stg_agents, stg_prompts, stg_responses          │
+│                                                                 │
+│  Gold — Star Schema (4):                                       │
+│  • dim_users, dim_agents (dimensions)                          │
+│  • fact_requests, fact_cost (facts)                            │
+│                                                                 │
+│  16 automated dbt tests (unique, not_null, accepted_values)   │
+└──────────────────────┬────────────────────────────────────────┘
+                       ↓
 ┌─────────────────────────────────────────────────────────────┐
-
-│     ANALYTICS API LAYER (FastAPI)                          │
-
-│  8 REST Endpoints (All Tested & Working):                  │
-
-│  • GET /api/v1/summary → Executive KPIs                   │
-
-│  • GET /api/v1/cost-by-model → Cost breakdown             │
-
-│  • GET /api/v1/cost-by-department → Department costs      │
-
-│  • GET /api/v1/latency → Performance metrics               │
-
-│  • GET /api/v1/agents/health → Agent status               │
-
-│  • GET /api/v1/department-usage → Usage analytics         │
-
-│  • GET /api/v1/quality-score → Data quality               │
-
-│  • GET /health → Health check                             │
-
-└──────────────────────┬──────────────────────────────────────┘
-
-↓
-
+│     ANALYTICS API LAYER (FastAPI) — 8 endpoints, tested       │
+│  • GET /health                                                 │
+│  • GET /api/v1/summary                                         │
+│  • GET /api/v1/cost-by-model                                   │
+│  • GET /api/v1/cost-by-department                              │
+│  • GET /api/v1/latency                                         │
+│  • GET /api/v1/agents/health                                   │
+│  • GET /api/v1/department-usage                                │
+│  • GET /api/v1/quality-score                                   │
+└──────────────────────┬────────────────────────────────────────┘
+                       ↓
 ┌─────────────────────────────────────────────────────────────┐
-
-│   VISUALIZATION LAYER (Streamlit + Plotly)                 │
-
-│  • Executive Dashboard with real-time metrics              │
-
-│  • Cost Analytics with interactive charts                  │
-
-│  • Performance monitoring                                   │
-
-│  • User & Department analytics                             │
-
-│  • Agent health monitoring                                 │
-
-│  • Data quality visualization                              │
-
-└──────────────────────┬──────────────────────────────────────┘
-
-↓
-
+│   VISUALIZATION LAYER (Streamlit + Plotly)                    │
+│  • Executive dashboard, cost analytics, performance,           │
+│    user/department analytics, agent health, data quality       │
+└──────────────────────┬────────────────────────────────────────┘
+                       ↓
 ┌─────────────────────────────────────────────────────────────┐
-
-│  ORCHESTRATION LAYER (Apache Airflow)                      │
-
-│  • Hourly schedule (@hourly)                               │
-
-│  • 6 sequential tasks with retry logic                     │
-
-│  • Task flow: generate → upload → clean → load → dbt      │
-
-│  • Automatic error handling & notifications                │
-
-└──────────────────────┬──────────────────────────────────────┘
-
-↓
-
+│  ORCHESTRATION (Apache Airflow) — DAG defined, @hourly         │
+│  • generate → upload_s3 → clean → load_snowflake → dbt_run    │
+│    → dbt_test                                                  │
+│  Note: written and validated for syntax; not yet run on a      │
+│  scheduler in this environment (see "Known Limitations" below) │
+└──────────────────────┬────────────────────────────────────────┘
+                       ↓
 ┌─────────────────────────────────────────────────────────────┐
-
-│    DEPLOYMENT LAYER (Docker)                               │
-
-│  • Containerized FastAPI application                       │
-
-│  • docker-compose for local development                    │
-
-│  • Production-ready deployment                             │
-
+│    DEPLOYMENT (Docker)                                         │
+│  • Containerized FastAPI service                               │
+│  • docker-compose for local development                        │
 └─────────────────────────────────────────────────────────────┘
+```
 
-## 🛠️ Technology Stack
+## Technology Stack
 
 | Layer | Technology | Purpose |
 |-------|-----------|---------|
-| **Data Generation** | Python, Faker | Create realistic synthetic logs |
+| **Data Generation** | Python, Faker | Realistic synthetic AI usage logs |
 | **Cloud Storage** | AWS S3 | Data lake for raw and processed data |
-| **Data Cleaning** | Pandas, Python | Deduplication, validation, null handling |
+| **Data Quality** | Pandas | Dedup, null handling, referential integrity |
 | **Data Warehouse** | Snowflake | Cloud analytics warehouse |
-| **Transformations** | dbt, SQL | Version-controlled ETL |
-| **Analytics API** | FastAPI, Python | REST endpoints for data access |
-| **Visualization** | Streamlit, Plotly | Interactive enterprise dashboard |
-| **Orchestration** | Apache Airflow | Workflow automation & scheduling |
-| **Containerization** | Docker | Production deployment |
+| **Transformations** | dbt, SQL | Modeling with automated tests |
+| **Analytics API** | FastAPI, Python | REST endpoints serving Gold-layer data |
+| **Visualization** | Streamlit, Plotly | Interactive dashboard |
+| **Orchestration** | Apache Airflow | DAG defined for hourly automation |
+| **Containerization** | Docker | FastAPI deployment |
 | **Version Control** | Git, GitHub | Code management |
 
-## 📊 Project Statistics
+## Project Statistics (Verified)
 
 ### Data Volume
-- **100,000** synthetic AI agent interactions generated
-- **50** unique users across departments
-- **10** AI agents (GPT-4, Claude, Gemini variations)
-- **500** validated records after quality checks
+- **100,000** synthetic prompts and 100,000 synthetic responses generated
+- **500** unique users across 6 departments
+- **10** AI agents (GPT-4, GPT-4-turbo, Claude 3 Opus/Sonnet, Gemini Pro)
+- **100,000 / 100,000** rows survived the Pandas data quality layer — the generator builds every foreign key from its own parent tables, so this synthetic dataset has referential integrity by construction. In a real-world dataset from live API logs, the same cleaning logic would catch and drop nulls, duplicates, and orphaned records; here it validates a clean dataset rather than repairing a dirty one.
 
-### Pipeline Performance
-- Data generation: **~2 minutes**
-- S3 upload: **~30 seconds**
-- Pandas cleaning: **<1 minute**
-- Snowflake load: **<1 minute**
-- dbt transformations: **~6 seconds**
-- **Total pipeline: ~5 minutes end-to-end**
+### Pipeline Steps (all run and verified against the 100K dataset)
+1. `data_generator.py` → 500 users, 10 agents, 100,000 prompts, 100,000 responses
+2. `s3_uploader.py` → uploads all 4 CSVs to `s3://<bucket>/raw/`
+3. `data_cleaner.py` → reads from `raw/`, validates, writes to `s3://<bucket>/processed/`
+4. `snowflake_loader.py` → bulk-loads cleaned data into Snowflake `RAW` schema via `write_pandas`
+5. `dbt run` → builds 4 staging views + 4 mart tables (8 models total)
+6. `dbt test` → **16/16 tests passing** (unique + not_null + accepted_values across staging and mart)
+7. `api/main.py` → FastAPI serves 8 endpoints querying the Gold layer
+8. `dashboard/app.py` → Streamlit dashboard calls the API and renders Plotly charts
 
-### Data Quality Metrics
-- **Success rate: 96%** (480/500 successful requests)
-- **Failed requests: 20** (~4% failure rate)
-- **Average latency: 345.04 ms**
-- **Total cost: $7.23** (145,442 tokens)
-- **Data quality score: 100%** (perfect validation)
+### dbt Run Output (actual)
+```
+Found 8 models, 4 seeds, 16 data tests, 4 sources, 537 macros
+...
+5 of 8 OK created sql table model ANALYTICS.dim_agents ...... [SUCCESS 10 in 0.82s]
+6 of 8 OK created sql table model ANALYTICS.fact_cost ........ [SUCCESS 100000 in 0.93s]
+7 of 8 OK created sql table model ANALYTICS.fact_requests ..... [SUCCESS 100000 in 1.03s]
+8 of 8 OK created sql table model ANALYTICS.dim_users ......... [SUCCESS 500 in 1.37s]
 
-### Analytics Snapshot
-```json
-{
-  "total_requests": 500,
-  "total_users": 50,
-  "active_agents": 10,
-  "total_tokens": 145442,
-  "total_cost": 7.23,
-  "avg_latency_ms": 345.04,
-  "success_rate": 96.0,
-  "failed_requests": 20,
-  "quality_score": 100
-}
+Done. PASS=8 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=8
 ```
 
-## ✅ Key Features
+```
+Done. PASS=16 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=16
+```
 
-- **⚡ End-to-End Pipeline** — From synthetic data generation through real-time analytics
-- **🔒 Data Quality** — Automated deduplication, null handling, type validation
-- **📈 Scalable** — Designed to handle 100K+ rows; architecture supports 1M+ rows
-- **🏗️ Production-Grade** — Error handling, logging, retry logic, monitoring
-- **☁️ Cloud-Native** — AWS S3, Snowflake, containerized deployment
-- **🤖 Automated** — Airflow DAG runs pipeline hourly with no manual intervention
-- **📊 Real-Time Analytics** — FastAPI endpoints serving live data to Streamlit dashboard
-- **🐳 Containerized** — Docker setup for reproducible deployments
+## Key Features
+
+- **End-to-End Pipeline** — synthetic generation through a live analytics dashboard, every step actually run against the full 100K dataset
+- **Data Quality by Design** — Pandas validation layer with dedup, null checks, and referential integrity enforcement, backed by 16 automated dbt tests downstream
+- **Star Schema Modeling** — proper fact/dimension separation in the Gold layer
+- **Bulk-Loading, Not Row-by-Row** — Snowflake loads use `write_pandas` (staged COPY) rather than per-row `INSERT` statements, so the loader stays fast as data volume grows
+- **Real REST API** — 8 FastAPI endpoints, each tested against live Snowflake data
+- **Interactive Dashboard** — Streamlit + Plotly, calling the API rather than querying Snowflake directly
+- **Containerized** — Dockerfile + docker-compose for the FastAPI service
+
+## Known Limitations (stated honestly)
+
+- **Airflow DAG is written and syntax-checked, not yet executed on a live scheduler.** Apache Airflow does not run natively on Windows (it depends on POSIX-only features), so this DAG was developed and validated for correctness but has not been run end-to-end on an actual Airflow instance. Running it would require Docker or a Linux/WSL environment — a natural next step.
+- **Dataset is synthetic**, generated with guaranteed-valid foreign keys. This is intentional (it keeps the project reproducible and free of real user data), but it does mean the cleaning layer isn't currently rejecting real messy data — that would need a real or intentionally-corrupted dataset to demonstrate.
+- **Dashboard's API URL is configurable via an environment variable** but defaults to `localhost` — a deployed version of the dashboard (e.g. on Streamlit Community Cloud) needs `API_BASE_URL` pointed at a publicly reachable FastAPI instance, not `localhost`.
+
+## Getting Started
 
 ### Prerequisites
 - Python 3.11+
 - AWS S3 access (free tier eligible)
 - Snowflake trial account
-- Docker (for containerization)
+- Docker (optional, for containerized FastAPI)
 
 ### Installation
 
@@ -261,60 +186,54 @@ git clone https://github.com/vishnumutha1410/AgentOps.git
 cd AgentOps
 ```
 
-2. **Setup virtual environment:**
+2. **Set up virtual environment:**
 ```bash
 python -m venv venv
-source venv/bin/activate  # On Windows: .\venv\Scripts\Activate.ps1
+source venv/bin/activate   # Windows: .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-3. **Configure credentials (.env file):**
+3. **Configure credentials** — create a `.env` file (never committed):
+```
 SNOWFLAKE_ACCOUNT=your_account
-
 SNOWFLAKE_USER=your_user
-
 SNOWFLAKE_PASSWORD=your_password
-
 SNOWFLAKE_WAREHOUSE=COMPUTE_WH
-
 SNOWFLAKE_DATABASE=AGENTOPS_DB
-
+SNOWFLAKE_SCHEMA=RAW
 AWS_ACCESS_KEY_ID=your_key
-
 AWS_SECRET_ACCESS_KEY=your_secret
-
 AWS_S3_BUCKET=your_bucket
-
 AWS_REGION=us-east-1
+```
 
 ### Running the Pipeline
 
 ```bash
-# 1. Generate synthetic data
+# 1. Generate synthetic data (500 users, 10 agents, 100K prompts, 100K responses)
 python scripts/data_generator.py
 
-# 2. Upload to AWS S3
+# 2. Upload raw data to S3
 python scripts/s3_uploader.py
 
-# 3. Clean and validate data
+# 3. Clean and validate (reads S3 raw/, writes S3 processed/)
 python scripts/data_cleaner.py
 
-# 4. Load to Snowflake
+# 4. Bulk-load cleaned data into Snowflake
 python scripts/snowflake_loader.py
 
-# 5. Run dbt transformations
-cd agentops_dbt
+# 5. Build and test the dbt models
 dbt run
 dbt test
 
-# 6. Start FastAPI server
+# 6. Start the FastAPI server
 python api/main.py
 
-# 7. In new terminal, start Streamlit dashboard
+# 7. In a separate terminal, start the Streamlit dashboard
 streamlit run dashboard/app.py
 ```
 
-### Docker Deployment
+### Docker (FastAPI only)
 
 ```bash
 docker-compose up
@@ -322,278 +241,169 @@ docker-compose up
 
 Access at: `http://localhost:8002`
 
-## 📁 Project Structure
+## Project Structure
+
+```
 AgentOps/
-
 ├── scripts/
-
-│   ├── data_generator.py       # 100K synthetic data generator
-
-│   ├── s3_uploader.py          # Upload to AWS S3
-
-│   ├── data_cleaner.py         # Pandas data quality pipeline
-
-│   └── snowflake_loader.py     # Load to Snowflake warehouse
-
-├── agentops_dbt/
-
-│   ├── models/
-
-│   │   ├── staging/            # Silver layer (4 staging views)
-
-│   │   │   ├── stg_users.sql
-
-│   │   │   ├── stg_agents.sql
-
-│   │   │   ├── stg_prompts.sql
-
-│   │   │   └── stg_responses.sql
-
-│   │   └── mart/               # Gold layer (4 analytics tables)
-
-│   │       ├── dim_users.sql
-
-│   │       ├── dim_agents.sql
-
-│   │       ├── fact_requests.sql
-
-│   │       └── fact_cost.sql
-
-│   └── profiles.yml            # Snowflake connection config
-
+│   ├── data_generator.py       # Generates 500 users, 10 agents, 100K prompts/responses
+│   ├── s3_uploader.py          # Uploads raw CSVs to S3
+│   ├── data_cleaner.py         # Pandas data quality layer (S3 raw/ -> S3 processed/)
+│   └── snowflake_loader.py     # Bulk-loads cleaned data into Snowflake via write_pandas
+├── models/
+│   ├── staging/                # Silver layer (4 views)
+│   │   ├── stg_users.sql
+│   │   ├── stg_agents.sql
+│   │   ├── stg_prompts.sql
+│   │   ├── stg_responses.sql
+│   │   ├── sources.yml
+│   │   └── schema.yml          # dbt tests for staging models
+│   └── mart/                   # Gold layer (4 tables)
+│       ├── dim_users.sql
+│       ├── dim_agents.sql
+│       ├── fact_requests.sql
+│       ├── fact_cost.sql
+│       └── schema.yml          # dbt tests for mart models
+├── dbt_project.yml
 ├── api/
-
-│   └── main.py                 # FastAPI with 8 endpoints
-
+│   └── main.py                 # FastAPI app, 8 endpoints
 ├── airflow/
-
 │   └── dags/
-
-│       └── agentops_pipeline.py   # Hourly orchestration DAG
-
+│       └── agentops_pipeline.py   # Hourly DAG (written, not yet run on a live scheduler)
 ├── dashboard/
+│   └── app.py                  # Streamlit dashboard
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── .env                         # Local only, git-ignored
+└── README.md
+```
 
-│   └── app.py                  # Streamlit enterprise dashboard
+## Testing & Validation
 
-├── Dockerfile                  # Container image
-
-├── docker-compose.yml          # Local development setup
-
-├── requirements.txt            # Python dependencies
-
-├── .env                        # Credentials (git-ignored)
-
-└── README.md                   # This file
-
-## 🧪 Testing & Validation
-
-### FastAPI Endpoints (All Tested ✅)
+### FastAPI Endpoints
 
 ```bash
-# Health check
 curl http://localhost:8002/health
-# Response: {"status":"healthy","service":"AgentOps Analytics API","version":"1.0.0"}
-
-# Executive summary
 curl http://localhost:8002/api/v1/summary
-# Response: {"total_requests":500,"total_users":50,"active_agents":10,...}
-
-# Cost breakdown
 curl http://localhost:8002/api/v1/cost-by-model
 curl http://localhost:8002/api/v1/cost-by-department
-
-# Performance metrics
 curl http://localhost:8002/api/v1/latency
-
-# Agent health
 curl http://localhost:8002/api/v1/agents/health
-
-# Usage analytics
 curl http://localhost:8002/api/v1/department-usage
-
-# Data quality
 curl http://localhost:8002/api/v1/quality-score
 ```
+
+Interactive API docs available at `http://localhost:8002/docs` (FastAPI's built-in Swagger UI).
 
 ### dbt Testing
 
 ```bash
-cd agentops_dbt
-dbt test  # Run all data quality tests
-dbt run --select models/staging  # Run staging layer
-dbt run --select models/mart     # Run analytics layer
+dbt run                        # Build all 8 models
+dbt test                       # Run all 16 tests
+dbt run --select staging       # Build staging layer only
+dbt run --select mart          # Build mart layer only
 ```
 
-## 📊 Snowflake Schema
+## Snowflake Schema
 
-### Bronze Layer (RAW - Immutable Source)
-- `users` — 50 user records
-- `ai_agents` — 10 agent records
-- `prompts` — 500 prompt records
-- `responses` — 500 response records
+### Bronze Layer (RAW — immutable source)
+- `users` — 500 records
+- `ai_agents` — 10 records
+- `prompts` — 100,000 records
+- `responses` — 100,000 records
 
-### Silver Layer (ANALYTICS_STAGING - Cleaned)
-- `stg_users` — Validated user records
-- `stg_agents` — Validated agent records
-- `stg_prompts` — Validated prompt records
-- `stg_responses` — Validated response records
+### Silver Layer (ANALYTICS — staging views)
+- `stg_users`, `stg_agents`, `stg_prompts`, `stg_responses`
 
-### Gold Layer (ANALYTICS - Business Models)
-- `dim_users` — User dimension (50 rows)
-- `dim_agents` — Agent dimension (10 rows)
-- `fact_requests` — Request fact table (500 rows)
-- `fact_cost` — Cost fact table (500 rows)
+### Gold Layer (ANALYTICS — star schema)
+- `dim_users` — 500 rows
+- `dim_agents` — 10 rows
+- `fact_requests` — 100,000 rows
+- `fact_cost` — 100,000 rows
 
-## 🔄 Data Flow Pipeline
-Generate Data (100K rows)
+## dbt Tests (16 total, all passing)
 
-↓
+| Model | Column | Tests |
+|-------|--------|-------|
+| stg_users | user_id | unique, not_null |
+| stg_agents | agent_id | unique, not_null |
+| stg_prompts | prompt_id, user_id, agent_id | unique/not_null, not_null, not_null |
+| stg_responses | response_id, prompt_id | unique/not_null, not_null |
+| dim_users | user_id | unique, not_null |
+| dim_agents | agent_id | unique, not_null |
+| fact_requests | success | accepted_values (true/false) |
 
-Upload to S3 (raw folder)
+## Airflow DAG (written, syntax-validated)
 
-↓
+**DAG ID:** `agentops_pipeline`
+**Schedule:** `@hourly`
+**Retries:** 2 attempts, 5-minute delay
 
-Clean with Pandas (dedup, validate)
+**Task sequence:**
+```
+generate_synthetic_data → upload_to_s3 → clean_data_pandas
+  → load_snowflake → dbt_run → dbt_test
+```
 
-↓
+This DAG was developed and checked for syntactic correctness but has not yet been executed against a live Airflow scheduler — Airflow requires POSIX features unavailable on native Windows. Running it end-to-end (via Docker or WSL) is the next planned step.
 
-Write to S3 (processed folder)
-
-↓
-
-Load to Snowflake Bronze (RAW schema)
-
-↓
-
-dbt Transform to Silver (stg_* views)
-
-↓
-
-dbt Transform to Gold (dim_* + fact_* tables)
-
-↓
-
-FastAPI Queries Gold Layer
-
-↓
-
-Streamlit Visualizes FastAPI Data
-
-## ⏰ Airflow DAG
-
-**DAG ID:** `agentops_pipeline`  
-**Schedule:** Hourly (`@hourly`)  
-**Retries:** 2 attempts with 5-minute delays  
-
-**Task Sequence:**
-generate_synthetic_data
-
-↓
-
-upload_to_s3
-
-↓
-
-clean_data_pandas
-
-↓
-
-load_snowflake
-
-↓
-
-dbt_run
-
-↓
-
-dbt_test
-
-## 🎯 Key Learnings & Skills Demonstrated
+## Skills Demonstrated
 
 ### Data Engineering
-- ✅ ETL pipeline design and implementation
-- ✅ Data quality frameworks (deduplication, validation)
-- ✅ Cloud data warehousing (Snowflake)
-- ✅ Medallion architecture (Bronze/Silver/Gold)
-- ✅ Workflow orchestration (Airflow)
+- ETL pipeline design across cloud storage and a data warehouse
+- Data quality validation (dedup, null handling, referential integrity)
+- Medallion architecture (Bronze / Silver / Gold)
+- Bulk-loading patterns (`write_pandas`) vs. naive row-by-row inserts
+- Workflow orchestration design (Airflow DAG)
 
 ### Analytics & Modeling
-- ✅ Dimensional modeling (star schema)
-- ✅ Fact and dimension table design
-- ✅ dbt transformations and testing
-- ✅ Real-time analytics APIs
+- Star schema design (fact and dimension tables)
+- dbt staging + mart layering
+- Automated data testing (`unique`, `not_null`, `accepted_values`)
 
 ### Cloud & DevOps
-- ✅ AWS S3 data lake
-- ✅ Docker containerization
-- ✅ Infrastructure as code
-- ✅ Production deployment patterns
+- AWS S3 data lake structure (raw/processed separation)
+- Docker containerization
+- Secrets management via environment variables (`.env`, never committed)
 
 ### Software Engineering
-- ✅ RESTful API design (FastAPI)
-- ✅ Version control (Git)
-- ✅ Error handling & logging
-- ✅ Testing & validation
+- RESTful API design (FastAPI)
+- Interactive dashboard development (Streamlit + Plotly)
+- Git version control, including a full credential-leak remediation and history rewrite
 
-## 📈 Performance Benchmarks
+## Security Notes
 
-| Operation | Time | Rows |
-|-----------|------|------|
-| Data Generation | 2 min | 100K |
-| S3 Upload | 30 sec | 100K |
-| Pandas Cleaning | <1 min | 100K → 500 |
-| Snowflake Load | <1 min | 500 |
-| dbt Transformations | 6 sec | 500 |
-| **Total Pipeline** | **~5 min** | **500 final** |
+Earlier in development, Snowflake credentials were briefly committed to this repository in plaintext. This was caught during a security review, the exposed password was **rotated immediately**, and the credential was **purged from the entire git history** using `git filter-repo` (verified via a fresh clone showing zero matches). All configuration now uses environment variables loaded from a local, git-ignored `.env` file. This is mentioned here deliberately — recognizing and correctly remediating a credential leak is itself a real data engineering skill worth being upfront about.
 
-## 🚀 Production Readiness
+## Repository Stats
 
-- ✅ Error handling & retry logic
-- ✅ Comprehensive logging
-- ✅ Data validation at every step
-- ✅ Automated testing (dbt tests)
-- ✅ Containerized deployment
-- ✅ Hourly automation (Airflow)
-- ✅ Real-time analytics (FastAPI)
-- ✅ Interactive dashboards (Streamlit)
-
-## 📚 Repository Stats
-
-- **10 Git commits** (meaningful, well-documented)
-- **~500 lines** of Python code
-- **8 dbt models** with tests
-- **8 FastAPI endpoints** (all tested)
-- **1 Airflow DAG** (6 tasks)
+- **11 Git commits**, including one dedicated to a full security remediation pass
+- **8 dbt models**, **16 passing tests**
+- **8 FastAPI endpoints**, all manually tested against live Snowflake data
+- **1 Airflow DAG** (6 tasks, written and validated, not yet executed live)
 - **1 Streamlit dashboard** (6 pages)
-- **100% test coverage** for critical paths
 
-## 🔗 Links
+## Future Enhancements
 
-- **GitHub:** https://github.com/vishnumutha1410/AgentOps
-- **FastAPI Docs:** http://localhost:8002/docs
-- **Streamlit Dashboard:** http://localhost:8501
+- [ ] Run the Airflow DAG end-to-end via Docker or WSL
+- [ ] PySpark for distributed processing at 1M+ rows
+- [ ] Real-time streaming ingestion (Kafka)
+- [ ] ML-based anomaly detection on latency/cost
+- [ ] Slack alerting integration for pipeline failures
+- [ ] Deploy the dashboard publicly with a non-localhost API endpoint
 
-## 💡 Future Enhancements
+## License
 
-- [ ] PySpark for distributed processing (1M+ rows)
-- [ ] Real-time streaming (Kafka)
-- [ ] ML-based anomaly detection
-- [ ] Cost optimization recommendations
-- [ ] Slack alerting integration
-- [ ] Multi-cloud support
+MIT License — see LICENSE file for details
 
-## 📝 License
-
-MIT License - see LICENSE file for details
-
-## 👤 Author
+## Author
 
 **Vishnu Mutha**
-- GitHub: [@vishnumutha1410](https://github.com/vishnumutha1410)
-- Portfolio: [Portfolio Projects](https://github.com/vishnumutha1410)
+GitHub: [@vishnumutha1410](https://github.com/vishnumutha1410)
 
 ---
 
-**Built with ❤️ using Python, Pandas, AWS S3, Snowflake, dbt, FastAPI, Airflow, and Docker**
+**Built with Python, Pandas, AWS S3, Snowflake, dbt, FastAPI, Streamlit, Airflow, and Docker**
 
-**Last Updated:** July 9, 2026 | Status: ✅ Production Ready
+**Last verified:** July 10, 2026 — full pipeline re-run end-to-end against 100,000 rows, 8/8 dbt models and 16/16 dbt tests passing.
