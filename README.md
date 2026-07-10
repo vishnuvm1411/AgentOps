@@ -1,4 +1,4 @@
-﻿# AgentOps: Enterprise AI Agent Analytics & Observability Platform
+# AgentOps: Enterprise AI Agent Analytics & Observability Platform
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![Snowflake](https://img.shields.io/badge/Snowflake-Data%20Warehouse-0078D4)
@@ -8,6 +8,10 @@
 ![Airflow](https://img.shields.io/badge/Airflow-Orchestration-017CEE)
 ![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED)
 ![License](https://img.shields.io/badge/License-MIT-green)
+
+**🔗 Live Demo:** [Dashboard](https://agentops-dashboard.onrender.com) · [API Docs](https://agentops-yvj0.onrender.com/docs) · [API Health Check](https://agentops-yvj0.onrender.com/health)
+
+*Both services run on Render's free tier, so the first request after a period of inactivity can take 30-50 seconds to wake up — that delay is expected, not a bug.*
 
 ## Overview
 
@@ -168,7 +172,8 @@ Done. PASS=16 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=16
 
 - **Airflow DAG is written and syntax-checked, not yet executed on a live scheduler.** Apache Airflow does not run natively on Windows (it depends on POSIX-only features), so this DAG was developed and validated for correctness but has not been run end-to-end on an actual Airflow instance. Running it would require Docker or a Linux/WSL environment — a natural next step.
 - **Dataset is synthetic**, generated with guaranteed-valid foreign keys. This is intentional (it keeps the project reproducible and free of real user data), but it does mean the cleaning layer isn't currently rejecting real messy data — that would need a real or intentionally-corrupted dataset to demonstrate.
-- **Dashboard's API URL is configurable via an environment variable** but defaults to `localhost` — a deployed version of the dashboard (e.g. on Streamlit Community Cloud) needs `API_BASE_URL` pointed at a publicly reachable FastAPI instance, not `localhost`.
+- **Both services run on Render's free tier**, which spins down after a period of inactivity — the first request after idling can take 30-50 seconds to respond while the container restarts. This is a hosting-tier limitation, not an application bug.
+- **FastAPI opens a new Snowflake connection per request** rather than using a connection pool. This is fine for a portfolio demo's traffic level, but would need pooling (e.g. via a persistent connection or a lightweight pool) before handling sustained concurrent load.
 
 ## Getting Started
 
@@ -233,13 +238,24 @@ python api/main.py
 streamlit run dashboard/app.py
 ```
 
-### Docker (FastAPI only)
+### Docker (FastAPI, local)
 
 ```bash
 docker-compose up
 ```
 
 Access at: `http://localhost:8002`
+
+### Public Deployment (Render)
+
+Both services are deployed on Render as separate Docker web services:
+
+| Service | Dockerfile | Public URL |
+|---------|-----------|------------|
+| FastAPI | `Dockerfile` | https://agentops-yvj0.onrender.com |
+| Streamlit Dashboard | `Dockerfile.dashboard` | https://agentops-dashboard.onrender.com |
+
+The dashboard's `API_BASE_URL` environment variable is set to the FastAPI service's public URL (`https://agentops-yvj0.onrender.com/api/v1`), so it queries the live API rather than `localhost`. Both services read Render's dynamically-assigned `PORT` rather than a hardcoded port, so this same setup would work on any similar container hosting platform.
 
 ## Project Structure
 
@@ -391,7 +407,8 @@ Earlier in development, Snowflake credentials were briefly committed to this rep
 - [ ] Real-time streaming ingestion (Kafka)
 - [ ] ML-based anomaly detection on latency/cost
 - [ ] Slack alerting integration for pipeline failures
-- [ ] Deploy the dashboard publicly with a non-localhost API endpoint
+- [ ] Snowflake connection pooling for the API under sustained load
+- [ ] Upgrade off Render's free tier to eliminate cold-start delay
 
 ## License
 
