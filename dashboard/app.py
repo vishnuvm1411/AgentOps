@@ -52,7 +52,9 @@ st.markdown("""
     """, unsafe_allow_html=True)
 
 # API Configuration
-API_BASE_URL = "http://localhost:8002/api/v1"
+
+import os
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8002/api/v1")
 
 @st.cache_data(ttl=300)
 def fetch_summary():

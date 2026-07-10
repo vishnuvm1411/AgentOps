@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: dim_users
+    description: "User dimension table"
+    columns:
+      - name: user_id
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_agents
+    description: "Agent dimension table"
+    columns:
+      - name: agent_id
+        tests:
+          - unique
+          - not_null
+
+  - name: fact_requests
+    description: "One row per AI agent request with latency, tokens, cost, and success flag"
+    columns:
+      - name: success
+        tests:
+          - accepted_values:
+              arguments:
+                values: [true, false]
+  - name: fact_cost
+    description: "Cost fact table aggregated by agent and user"

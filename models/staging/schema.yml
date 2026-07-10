@@ -1,0 +1,43 @@
+version: 2
+
+models:
+  - name: stg_users
+    description: "Cleaned user dimension staged from raw.users"
+    columns:
+      - name: user_id
+        tests:
+          - unique
+          - not_null
+
+  - name: stg_agents
+    description: "Cleaned agent dimension staged from raw.ai_agents"
+    columns:
+      - name: agent_id
+        tests:
+          - unique
+          - not_null
+
+  - name: stg_prompts
+    description: "Cleaned prompts staged from raw.prompts"
+    columns:
+      - name: prompt_id
+        tests:
+          - unique
+          - not_null
+      - name: user_id
+        tests:
+          - not_null
+      - name: agent_id
+        tests:
+          - not_null
+
+  - name: stg_responses
+    description: "Cleaned responses staged from raw.responses"
+    columns:
+      - name: response_id
+        tests:
+          - unique
+          - not_null
+      - name: prompt_id
+        tests:
+          - not_null

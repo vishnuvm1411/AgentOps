@@ -6,3 +6,7 @@
 data/generated/
 venv/
 .vscode/
+
+logs/
+target/
+data/raw/*.csv

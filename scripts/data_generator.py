@@ -6,10 +6,11 @@ import os
 
 fake = Faker()
 
+
 # Configuration
-NUM_USERS = 50
-NUM_AGENTS = 10
-NUM_PROMPTS = 500
+NUM_USERS = 500          # Changed from 50
+NUM_AGENTS = 50          # Changed from 10
+NUM_PROMPTS = 100000     # Changed from 500
 OUTPUT_DIR = "data/raw"
 
 # Create output directory if it doesn't exist
