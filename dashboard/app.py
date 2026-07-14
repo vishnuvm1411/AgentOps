@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
 from datetime import datetime, timedelta
+import os
 import time
 
 # Page configuration
@@ -52,83 +53,70 @@ st.markdown("""
     """, unsafe_allow_html=True)
 
 # API Configuration
-
-import os
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8002/api/v1")
+
+
+def fetch_with_retry(url, max_wait_seconds=60, interval=5):
+    """
+    Calls the given URL, retrying with a visible countdown if the API
+    is still waking up from Render's free-tier cold start.
+    Returns the parsed JSON on success, or None if it never came up.
+    """
+    placeholder = st.empty()
+    elapsed = 0
+    while elapsed < max_wait_seconds:
+        try:
+            response = requests.get(url, timeout=10)
+            if response.status_code == 200:
+                placeholder.empty()
+                return response.json()
+        except requests.exceptions.RequestException:
+            pass
+
+        placeholder.info(
+            f"⏳ Waking up the API (free-tier hosting can take up to a minute on first load)... "
+            f"retrying in {interval}s ({elapsed}s elapsed)"
+        )
+        time.sleep(interval)
+        elapsed += interval
+
+    placeholder.error(
+        "The API didn't respond in time. Please refresh the page — "
+        "it should load normally now that the service is warm."
+    )
+    return None
+
 
 @st.cache_data(ttl=300)
 def fetch_summary():
-    """Fetch summary KPIs from FastAPI"""
-    try:
-        response = requests.get(f"{API_BASE_URL}/summary")
-        if response.status_code == 200:
-            return response.json()
-        else:
-            st.error("Failed to fetch summary data")
-            return None
-    except Exception as e:
-        st.error(f"Connection error: {e}")
-        return None
+    """Fetch summary KPIs from FastAPI, retrying through cold starts"""
+    return fetch_with_retry(f"{API_BASE_URL}/summary")
 
 @st.cache_data(ttl=300)
 def fetch_cost_by_model():
-    """Fetch cost breakdown by model"""
-    try:
-        response = requests.get(f"{API_BASE_URL}/cost-by-model")
-        if response.status_code == 200:
-            return response.json()
-        return None
-    except Exception as e:
-        st.error(f"Error fetching cost data: {e}")
-        return None
+    """Fetch cost breakdown by model, retrying through cold starts"""
+    return fetch_with_retry(f"{API_BASE_URL}/cost-by-model")
 
 @st.cache_data(ttl=300)
 def fetch_latency():
-    """Fetch latency statistics"""
-    try:
-        response = requests.get(f"{API_BASE_URL}/latency")
-        if response.status_code == 200:
-            return response.json()
-        return None
-    except Exception as e:
-        st.error(f"Error fetching latency: {e}")
-        return None
+    """Fetch latency statistics, retrying through cold starts"""
+    return fetch_with_retry(f"{API_BASE_URL}/latency")
 
 @st.cache_data(ttl=300)
 def fetch_agents_health():
-    """Fetch agent health status"""
-    try:
-        response = requests.get(f"{API_BASE_URL}/agents/health")
-        if response.status_code == 200:
-            return response.json()
-        return None
-    except Exception as e:
-        st.error(f"Error fetching agent health: {e}")
-        return None
+    """Fetch agent health status, retrying through cold starts"""
+    return fetch_with_retry(f"{API_BASE_URL}/agents/health")
 
 @st.cache_data(ttl=300)
 def fetch_department_usage():
-    """Fetch department usage"""
-    try:
-        response = requests.get(f"{API_BASE_URL}/department-usage")
-        if response.status_code == 200:
-            return response.json()
-        return None
-    except Exception as e:
-        st.error(f"Error fetching department usage: {e}")
-        return None
+    """Fetch department usage, retrying through cold starts"""
+    return fetch_with_retry(f"{API_BASE_URL}/department-usage")
 
 @st.cache_data(ttl=300)
 def fetch_quality_score():
-    """Fetch data quality score"""
-    try:
-        response = requests.get(f"{API_BASE_URL}/quality-score")
-        if response.status_code == 200:
-            return response.json()
-        return None
-    except Exception as e:
-        st.error(f"Error fetching quality score: {e}")
-        return None
+    """Fetch data quality score, retrying through cold starts"""
+    return fetch_with_retry(f"{API_BASE_URL}/quality-score")
+
 
 # Sidebar Navigation
 with st.sidebar:
@@ -477,16 +465,14 @@ elif page == "📋 About":
     
     ### Metrics
     
-    - **Total Requests:** 500 (validated)
-    - **Total Users:** 50
+    - **Total Requests:** 100,000
+    - **Total Users:** 500
     - **Active Agents:** 10
-    - **Success Rate:** 96%
-    - **Average Latency:** 345ms
-    - **Total Cost:** $7.23
+    - **Success Rate:** ~95%
     
     ### GitHub
     
-    https://github.com/vishnumutha1410/agentops
+    https://github.com/vishnumutha1410/AgentOps
     
     ---
     
